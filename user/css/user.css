@@ -1,0 +1,18 @@
+/* RW Peduli — gaya khusus halaman Warga. Dimuat setelah base.css. */
+
+/* ── Hero ── */
+.hero { background: var(--primary-dark); color: #fff; border-radius: var(--radius-card); padding: 20px; }
+.hero small { display: block; font-size: 14px; opacity: .85; }
+.hero h2 { margin: 6px 0 12px; font-size: 26px; line-height: 1.2; font-weight: 700; }
+.hero p { margin: 0 0 14px; font-size: 16px; }
+.hero .btn + .btn { margin-top: 10px; }
+
+/* ── Sukses ── */
+.success { text-align: center; padding-top: 48px; }
+.success .ring { width: 88px; height: 88px; margin: 0 auto 20px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; }
+.success h2 { margin: 0 0 12px; font-size: 28px; line-height: 1.2; }
+.success p { margin: 0 0 24px; color: var(--muted); }
+.code-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 16px; margin-bottom: 20px; }
+.code-box span { display: block; font-size: 14px; color: var(--muted); }
+.code-box strong { font-size: 28px; color: var(--primary); letter-spacing: .02em; }
+.success .btn + .btn { margin-top: 12px; }
