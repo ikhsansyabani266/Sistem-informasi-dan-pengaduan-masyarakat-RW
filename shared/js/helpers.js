@@ -1,4 +1,5 @@
 // Satu-satunya tempat label & format bersama.
+import { SUPABASE_URL } from './config.js';
 
 export const STATUS_LABELS = { menunggu: 'Menunggu', diproses: 'Diproses', selesai: 'Selesai' };
 
@@ -100,7 +101,9 @@ export function buildHash(path, query = {}) {
 export function photoUrl(path) {
   if (!path) return null;
   if (/^https?:\/\//i.test(path)) return path;
-  return `../${String(path).replace(/^\/+/, '')}`;
+  const clean = String(path).replace(/^\/+/, '');
+  if (clean.startsWith('uploads/seed-')) return `../${clean}`;
+  return `${SUPABASE_URL}/storage/v1/object/public/report-photos/${clean}`;
 }
 
 /** Parameter daftar standar (q, status, kategori, tanggal, page) dengan daftar putih. */
