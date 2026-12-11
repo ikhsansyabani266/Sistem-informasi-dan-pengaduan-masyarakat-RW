@@ -1,9 +1,9 @@
 // Konversi foto ke WebP di sisi klien sebelum diunggah (hemat bandwidth & storage).
 // Sekaligus membuang metadata EXIF (mis. lokasi GPS) dan mengoreksi orientasi foto ponsel.
 
-export const MAX_INPUT_BYTES = 10 * 1024 * 1024;  // foto asli (sebelum dikompres)
-export const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;  // hasil WebP yang disimpan (BR9)
-export const INPUT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_INPUT_BYTES = 10 * 1024 * 1024;  // foto asli (sebelum dikompres)
+export const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;  // hasil WebP yang disimpan
+const INPUT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 const MAX_DIMENSION = 1600; // sisi terpanjang, cukup jelas untuk bukti laporan
 const QUALITIES = [0.82, 0.7, 0.55, 0.4];

@@ -1,4 +1,4 @@
-// Satu-satunya tempat label & format (lihat DATABASE.md bagian 3).
+// Satu-satunya tempat label & format bersama.
 
 export const STATUS_LABELS = { menunggu: 'Menunggu', diproses: 'Diproses', selesai: 'Selesai' };
 
@@ -87,7 +87,7 @@ export function pickAllowed(value, allowed) {
   return allowed.includes(value) ? value : '';
 }
 
-/** Buang karakter yang punya arti khusus pada filter PostgREST `or()`. */
+/** Buang karakter yang punya arti khusus pada filter pencarian. */
 export function sanitizeSearch(value) {
   return String(value ?? '').trim().slice(0, 100).replace(/[,()*%\\]/g, ' ');
 }
@@ -97,11 +97,13 @@ export function buildHash(path, query = {}) {
   return `#${path}${qs ? `?${qs}` : ''}`;
 }
 
-export function photoUrl(supabase, path) {
-  return path ? supabase.storage.from('report-photos').getPublicUrl(path).data.publicUrl : null;
+export function photoUrl(path) {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path;
+  return `../${String(path).replace(/^\/+/, '')}`;
 }
 
-/** Parameter daftar standar (q, status, kategori, tanggal, page) dengan daftar putih (ROUTES.md "Query string daftar"). */
+/** Parameter daftar standar (q, status, kategori, tanggal, page) dengan daftar putih. */
 export function parseListParams(query, { statuses = [], categories = [] } = {}) {
   const rawDate = (query.get('tanggal') ?? '').trim();
   return {
@@ -129,7 +131,7 @@ export function takeFlash() {
 export const flashHtml = (flash) => (flash ? `<div class="notice" role="status">${esc(flash.message)}</div>` : '');
 
 /** Hitung selisih hari kalender lokal dari timestamp/tanggal yang diberikan hingga hari ini. */
-export function daysSince(value) {
+function daysSince(value) {
   if (!value) return 0;
   const d = /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? parseDateOnly(value) : new Date(value);
   if (Number.isNaN(d.getTime())) return 0;

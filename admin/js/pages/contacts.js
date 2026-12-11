@@ -1,4 +1,4 @@
-import { supabase } from '../../../shared/js/supabase.js';
+import { api } from '../../../shared/js/api.js';
 import { esc, setFlash, takeFlash, flashHtml, refreshPage } from '../../../shared/js/helpers.js';
 import { icon } from '../../../shared/js/icons.js';
 import { field, setFieldError, normalizeWa, bindSheetTrap } from '../../../shared/js/components.js';
@@ -6,10 +6,7 @@ import { deleteSheet } from '../components.js';
 
 export async function kontakDaruratPage() {
   const flash = takeFlash();
-  const { data: contacts, error } = await supabase.from('emergency_contacts')
-    .select('id,name,role,phone,whatsapp,sort_order')
-    .order('sort_order', { ascending: true }).order('id', { ascending: true });
-  if (error) throw error;
+  const { data: contacts } = await api.get('contacts.php');
 
   const listHtml = contacts.map((c) => `
     <article class="contact-card wrap">
@@ -91,13 +88,15 @@ export async function kontakDaruratPage() {
 
       confirmBtn.addEventListener('click', async () => {
         confirmBtn.disabled = true; confirmBtn.textContent = 'Menghapus…';
-        const { data, error: delErr } = await supabase.from('emergency_contacts').delete().eq('id', pendingId).select('id');
-        confirmBtn.disabled = false; confirmBtn.textContent = 'Hapus';
-        if (delErr || !data?.length) {
-          if (delErr) console.error(delErr);
+        try {
+          await api.post('contacts.php', { id: pendingId }, { action: 'delete' });
+        } catch (delErr) {
+          console.error(delErr);
+          confirmBtn.disabled = false; confirmBtn.textContent = 'Hapus';
           errBox.innerHTML = '<div class="notice error">Kontak darurat gagal dihapus. Silakan coba lagi.</div>';
           return;
         }
+        confirmBtn.disabled = false; confirmBtn.textContent = 'Hapus';
         setFlash('Kontak darurat berhasil dihapus.');
         overlay.hidden = true;
         refreshPage();
@@ -122,16 +121,19 @@ export async function kontakDaruratPage() {
         submitBtn.disabled = true;
         const payload = { name, role, phone, whatsapp: normalizeWa(phone) || null };
         const editId = idEl.value;
-        const res = editId
-          ? await supabase.from('emergency_contacts').update(payload).eq('id', editId).select('id')
-          : await supabase.from('emergency_contacts').insert(payload).select('id');
-
-        submitBtn.disabled = false;
-        if (res.error || !res.data?.length) {
-          if (res.error) console.error(res.error);
+        try {
+          if (editId) {
+            await api.post('contacts.php', { ...payload, id: editId }, { action: 'update' });
+          } else {
+            await api.post('contacts.php', payload, { action: 'create' });
+          }
+        } catch (err) {
+          console.error(err);
+          submitBtn.disabled = false;
           alertBox.innerHTML = '<div class="notice error">Gagal menyimpan kontak darurat.</div>';
           return;
         }
+        submitBtn.disabled = false;
         setFlash(editId ? 'Kontak darurat berhasil diperbarui.' : 'Kontak darurat berhasil ditambahkan.');
         refreshPage();
       });

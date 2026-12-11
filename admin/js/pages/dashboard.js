@@ -1,10 +1,10 @@
-import { supabase } from '../../../shared/js/supabase.js';
+import { api } from '../../../shared/js/api.js';
 import {
   esc, greeting, todayISO, formatDate, formatDateLong, overdueDays, OVERDUE_DAYS, REPORT_CATEGORY_LABELS,
 } from '../../../shared/js/helpers.js';
 import { icon } from '../../../shared/js/icons.js';
 import { getAdmin } from '../auth.js';
-import { adminReportCard } from '../nav.js';
+import { adminReportCard } from '../components.js';
 
 /** Grafik batang horizontal + persentase tanpa library (CSS murni). */
 function barChart(rows, labelFn) {
@@ -56,15 +56,12 @@ function priorityAlertBox(overdueList) {
 export async function dashboard() {
   const admin = await getAdmin();
   const [statsRes, catRes, areaRes, waitingRes, contactRes] = await Promise.all([
-    supabase.rpc('get_report_stats'),
-    supabase.rpc('get_category_stats'),
-    supabase.rpc('get_area_stats'),
-    supabase.from('reports')
-      .select('id,code,reporter_name,title,category,location_detail,description,photo_path,status,incident_date,created_at,areas(name)')
-      .eq('status', 'menunggu').order('incident_date', { ascending: true }).order('created_at', { ascending: true }),
-    supabase.from('emergency_contacts').select('id,name,role,phone,whatsapp').order('sort_order', { ascending: true }).order('id', { ascending: true }),
+    api.get('reports.php', { action: 'stats' }),
+    api.get('reports.php', { action: 'category_stats' }),
+    api.get('reports.php', { action: 'area_stats' }),
+    api.get('reports.php', { status: 'menunggu', order: 'waiting_priority', limit: 100 }),
+    api.get('contacts.php'),
   ]);
-  for (const res of [statsRes, catRes, areaRes, waitingRes, contactRes]) if (res.error) throw res.error;
   const s = statsRes.data;
 
   // Pisahkan atau urutkan laporan menunggu: yang terlewat > 2 hari ditaruh paling atas agar diprioritaskan

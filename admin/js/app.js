@@ -34,7 +34,7 @@ startApp({
   renderNav: bottomNavAdmin,
   notFound,
   brand: 'RW Peduli Pengurus',
-  // BR10: semua halaman kecuali /login wajib sesi pengurus yang valid.
+  // Semua halaman kecuali /login wajib sesi pengurus yang valid.
   guard: async (path) => {
     const admin = await getAdmin();
     if (path === '/login') return admin ? '#/' : null;

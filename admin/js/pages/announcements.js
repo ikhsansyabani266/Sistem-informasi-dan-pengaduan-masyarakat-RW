@@ -1,12 +1,11 @@
-import { supabase } from '../../../shared/js/supabase.js';
+import { api } from '../../../shared/js/api.js';
 import {
-  esc, buildHash, formatDate, parseListParams, sanitizeSearch, setFlash, takeFlash, flashHtml, refreshPage, todayISO, isValidDateISO, photoUrl,
+  esc, buildHash, formatDate, parseListParams, sanitizeSearch, setFlash, takeFlash, flashHtml, refreshPage, isValidDateISO, photoUrl,
   PAGE_SIZE, ANNOUNCEMENT_CATEGORY_LABELS,
 } from '../../../shared/js/helpers.js';
 import { icon } from '../../../shared/js/icons.js';
 import { convertToWebp, formatBytes, photoErrorMessage, MAX_OUTPUT_BYTES } from '../../../shared/js/image.js';
 import { field, setFieldError, searchBar, emptyState, pagination, dateSheet, mountDateSheet, bindSheetTrap } from '../../../shared/js/components.js';
-import { getAdmin } from '../auth.js';
 import { adminAnnouncementCard, deleteSheet } from '../components.js';
 
 const FORM_FIELDS = ['title', 'category', 'event_date', 'expires_at', 'body'];
@@ -14,8 +13,8 @@ const MSG_PUBLISHED = 'Pengumuman berhasil diterbitkan.';
 const MSG_UPDATED = 'Pengumuman berhasil diperbarui.';
 const MSG_DELETED = 'Pengumuman berhasil dihapus.';
 
-/** Aturan & pesan dari docs/ROUTES.md bagian 3.4 (+ foto WebP opsional). */
-export function validateAnnouncement(v, file) {
+/** Aturan & pesan validasi pengumuman (+ foto WebP opsional). */
+function validateAnnouncement(v, file) {
   const errors = {};
   const len = (s, min, max) => s.length >= min && s.length <= max;
   if (!len(v.title, 5, 150)) errors.title = 'Judul wajib diisi.';
@@ -35,23 +34,14 @@ export function validateAnnouncement(v, file) {
 export async function informasiDaftar(_params, query) {
   const flash = takeFlash();
   const f = parseListParams(query);
-  const from = (f.page - 1) * PAGE_SIZE;
-
-  let req = supabase.from('announcements')
-    .select('id,title,category,body,event_date,expires_at,is_pinned,photo_path,created_at', { count: 'exact' })
-    .order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).range(from, from + PAGE_SIZE - 1);
-  if (f.tanggal) req = req.eq('event_date', f.tanggal);
-  if (f.q) req = req.or(`title.ilike.%${f.q}%,body.ilike.%${f.q}%`);
-
   const [list, active] = await Promise.all([
-    req,
-    supabase.from('announcements').select('id', { count: 'exact', head: true })
-      .or(`expires_at.is.null,expires_at.gte.${todayISO()}`),
+    api.get('announcements.php', {
+      include_expired: 1, q: f.q, tanggal: f.tanggal, page: f.page, limit: PAGE_SIZE,
+    }),
+    api.get('announcements.php', { action: 'active_count' }),
   ]);
-  if (list.error && list.error.code !== 'PGRST103') throw list.error;
-  if (active.error) throw active.error;
-  const rows = list.error ? [] : list.data;
-  const total = list.error ? 0 : list.count;
+  const rows = list.data;
+  const total = list.count;
 
   const path = '/informasi';
   const base = { q: f.q, tanggal: f.tanggal };
@@ -91,8 +81,9 @@ export async function informasiDaftar(_params, query) {
         const id = btn.dataset.pin;
         const nextPinned = btn.dataset.pinned !== '1';
         btn.disabled = true;
-        const { error } = await supabase.from('announcements').update({ is_pinned: nextPinned }).eq('id', id);
-        if (error) { console.error(error); btn.disabled = false; return; }
+        try {
+          await api.post('announcements.php', { id, is_pinned: nextPinned }, { action: 'toggle_pin' });
+        } catch (error) { console.error(error); btn.disabled = false; return; }
         setFlash(nextPinned ? 'Berita disematkan ke Beranda Warga.' : 'Semat berita dilepas dari Beranda Warga.');
         refreshPage();
       }));
@@ -105,16 +96,15 @@ export async function informasiDaftar(_params, query) {
 
       confirmBtn.addEventListener('click', async () => {
         confirmBtn.disabled = true; confirmBtn.textContent = 'Menghapus…';
-        const { data, error } = await supabase.from('announcements').delete().eq('id', pendingId).select('id,photo_path');
-        confirmBtn.disabled = false; confirmBtn.textContent = 'Hapus';
-        if (error || !data?.length) {
-          if (error) console.error(error);
+        try {
+          await api.post('announcements.php', { id: pendingId }, { action: 'delete' });
+        } catch (error) {
+          console.error(error);
+          confirmBtn.disabled = false; confirmBtn.textContent = 'Hapus';
           errBox.innerHTML = '<div class="notice error">Pengumuman gagal dihapus. Silakan coba lagi.</div>';
           return;
         }
-        if (data[0]?.photo_path) {
-          supabase.storage.from('report-photos').remove([data[0].photo_path]);
-        }
+        confirmBtn.disabled = false; confirmBtn.textContent = 'Hapus';
         setFlash(MSG_DELETED);
         overlay.hidden = true;
         refreshPage();
@@ -126,7 +116,7 @@ export async function informasiDaftar(_params, query) {
 /* ───────── Admin/10a-Tambah-Informasi & 10b-Edit-Informasi (+ Foto WebP Opsional) ───────── */
 async function announcementForm(item) {
   const editing = Boolean(item);
-  const existingPhoto = photoUrl(supabase, item?.photo_path);
+  const existingPhoto = photoUrl(item?.photo_path);
 
   return {
     header: { title: editing ? 'Edit Informasi' : 'Tambah Informasi', back: '#/informasi' },
@@ -227,9 +217,7 @@ async function announcementForm(item) {
         let uploadedPath = null;
         try {
           if (photoFile) {
-            uploadedPath = `uploads/${crypto.randomUUID()}.webp`;
-            const up = await supabase.storage.from('report-photos').upload(uploadedPath, photoFile, { contentType: 'image/webp' });
-            if (up.error) throw up.error;
+            uploadedPath = await api.uploadPhoto(photoFile);
           }
           const finalPhotoPath = uploadedPath ?? (keepExistingPhoto ? item.photo_path : null);
           const isPinned = form.querySelector('#f-is_pinned').checked;
@@ -237,23 +225,16 @@ async function announcementForm(item) {
             title: v.title, category: v.category, event_date: v.event_date,
             expires_at: v.expires_at || null, body: v.body, is_pinned: isPinned, photo_path: finalPhotoPath,
           };
-          let result;
           if (editing) {
-            result = await supabase.from('announcements').update(payload).eq('id', item.id).select('id');
+            await api.post('announcements.php', { ...payload, id: item.id }, { action: 'update' });
           } else {
-            const admin = await getAdmin();
-            result = await supabase.from('announcements').insert({ ...payload, created_by: admin.id }).select('id');
-          }
-          if (result.error || !result.data?.length) throw result.error || new Error('Gagal menyimpan');
-          if (editing && item.photo_path && item.photo_path !== finalPhotoPath) {
-            supabase.storage.from('report-photos').remove([item.photo_path]);
+            await api.post('announcements.php', payload, { action: 'create' });
           }
           setFlash(editing ? MSG_UPDATED : MSG_PUBLISHED, editing ? 'updated' : 'published');
           location.hash = '#/informasi';
         } catch (err) {
           console.error(err);
-          // Best-effort cleanup: hapus foto pengumuman yang baru diunggah jika gagal menyimpan ke tabel (diizinkan untuk pengurus).
-          if (uploadedPath) supabase.storage.from('report-photos').remove([uploadedPath]);
+          if (uploadedPath) api.deletePhoto(uploadedPath);
           alertBox.innerHTML = '<div class="notice error">Pengumuman gagal disimpan. Silakan coba lagi.</div>';
           btn.disabled = false; btn.textContent = label;
         }
@@ -270,7 +251,6 @@ export async function informasiEdit({ id }) {
     html: emptyState({ title: 'Pengumuman tidak ditemukan', text: 'Data yang Anda cari tidak ada.', actionHref: '#/informasi', actionLabel: 'Kembali ke Kelola Informasi' }),
   });
   if (!/^\d+$/.test(id)) return notFound();
-  const { data, error } = await supabase.from('announcements').select('id,title,category,body,event_date,expires_at,is_pinned,photo_path').eq('id', id).maybeSingle();
-  if (error) throw error;
+  const { data } = await api.get('announcements.php', { action: 'detail', id, include_expired: 1 });
   return data ? announcementForm(data) : notFound();
 }

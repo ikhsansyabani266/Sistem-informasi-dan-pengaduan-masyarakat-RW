@@ -1,4 +1,3 @@
-import { isConfigured } from './config.js';
 import { fab, pageHeader } from './components.js';
 import { matchRoute, parseHash } from './router.js';
 
@@ -28,14 +27,6 @@ export function startApp({ routes, renderNav, notFound, brand = 'RW Peduli', gua
     const id = ++renderId;
     const { path, query } = parseHash();
 
-    if (!isConfigured) {
-      app.innerHTML = `<div class="shell"><div class="setup">
-        <h1>Hubungkan Supabase</h1>
-        <p>Isi <code>SUPABASE_URL</code> dan <code>SUPABASE_ANON_KEY</code> di <code>shared/js/config.js</code>, lalu muat ulang halaman.</p>
-        <p>Langkah lengkap: <code>docs/PROJECT-STATE.md</code>.</p></div></div>`;
-      return;
-    }
-
     app.innerHTML = shell({ header: { title: brand }, nav: null }, '<div class="loading" role="status"><div class="spinner"></div>Memuat…</div>');
 
     try {
@@ -53,7 +44,7 @@ export function startApp({ routes, renderNav, notFound, brand = 'RW Peduli', gua
       page.mount?.(app);
     } catch (err) {
       if (id !== renderId) return;
-      console.error(err); // detail teknis hanya di console (NFR-07)
+      console.error(err); // detail teknis hanya di console
       app.innerHTML = shell(
         { header: { title: 'Terjadi kesalahan', back: '#/' }, nav: null },
         `<div class="notice error" role="alert">Terjadi kesalahan saat memuat data. Silakan coba lagi.</div>

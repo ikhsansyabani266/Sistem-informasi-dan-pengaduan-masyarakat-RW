@@ -3,7 +3,7 @@ import { bottomNavWarga } from './nav.js';
 import * as warga from './pages/warga.js';
 import * as form from './pages/form.js';
 
-// Urutan penting: rute statis sebelum rute dinamis (docs/ROUTES.md).
+// Urutan penting: rute statis sebelum rute dinamis.
 const routes = [
   ['/', warga.beranda],
   ['/pengaduan', warga.pengaduanDaftar],

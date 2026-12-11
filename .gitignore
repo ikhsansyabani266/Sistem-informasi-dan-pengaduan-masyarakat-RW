@@ -1,4 +1,9 @@
 .DS_Store
 node_modules/
-.env*
+.env
+.env.*
+!.env.example
+backup/
+uploads/*.webp
+!uploads/seed-*.webp
 *.log

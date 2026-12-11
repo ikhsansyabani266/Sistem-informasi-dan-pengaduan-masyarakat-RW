@@ -1,4 +1,4 @@
-import { supabase } from '../../../shared/js/supabase.js';
+import { api } from '../../../shared/js/api.js';
 import {
   esc, buildHash, formatDate, formatDateFull, todayISO, parseListParams, sanitizeSearch, setFlash, takeFlash, flashHtml, photoUrl,
   overdueDays, TEMPLATE_MENUNGGU, PAGE_SIZE, STATUS_LABELS, REPORT_CATEGORY_LABELS,
@@ -21,20 +21,9 @@ const notFoundPage = () => ({
 export async function laporanDaftar(_params, query) {
   const flash = takeFlash();
   const f = parseListParams(query, { statuses: Object.keys(STATUS_LABELS), categories: Object.keys(REPORT_CATEGORY_LABELS) });
-  const from = (f.page - 1) * PAGE_SIZE;
-
-  let req = supabase.from('reports')
-    .select('id,code,reporter_name,title,category,location_detail,description,photo_path,status,incident_date,created_at,areas(name)', { count: 'exact' })
-    .order('created_at', { ascending: false }).range(from, from + PAGE_SIZE - 1);
-  if (f.status) req = req.eq('status', f.status);
-  if (f.kategori) req = req.eq('category', f.kategori);
-  if (f.tanggal) req = req.eq('incident_date', f.tanggal);
-  if (f.q) req = req.or(`code.ilike.%${f.q}%,reporter_name.ilike.%${f.q}%,title.ilike.%${f.q}%,location_detail.ilike.%${f.q}%,description.ilike.%${f.q}%`);
-
-  const { data, count, error } = await req;
-  if (error && error.code !== 'PGRST103') throw error;
-  const rows = error ? [] : data;
-  const total = error ? 0 : count;
+  const { data: rows, count: total } = await api.get('reports.php', {
+    q: f.q, status: f.status, kategori: f.kategori, tanggal: f.tanggal, page: f.page, limit: PAGE_SIZE,
+  });
 
   const path = '/laporan';
   const base = { q: f.q, status: f.status, kategori: f.kategori, tanggal: f.tanggal };
@@ -84,16 +73,8 @@ export async function laporanDaftar(_params, query) {
 /* ───────── Admin/09a-Perbarui-Status (Menunggu = Template Fix, Diproses & Selesai = Form Berbeda) ───────── */
 export async function laporanStatus({ id }, query) {
   if (!/^\d+$/.test(id)) return notFoundPage();
-  const { data: report, error } = await supabase.from('reports')
-    .select('id,code,reporter_name,category,title,location_detail,incident_date,description,photo_path,status,created_at,areas(name)')
-    .eq('id', id).maybeSingle();
-  if (error) throw error;
+  const { report, updates } = await api.get('reports.php', { action: 'detail', id });
   if (!report) return notFoundPage();
-
-  const { data: updates, error: updErr } = await supabase.from('report_updates')
-    .select('status,note,photo_path,created_at').eq('report_id', report.id)
-    .order('created_at', { ascending: true }).order('id', { ascending: true });
-  if (updErr) throw updErr;
 
   // Simpan riwayat terakhir untuk Diproses dan Selesai secara TERPISAH agar tidak tercampur
   const latestByStatus = {};
@@ -106,12 +87,12 @@ export async function laporanStatus({ id }, query) {
     : report.status;
 
   const diprosesNote = latestByStatus.diproses?.note ?? '';
-  const diprosesPhotoUrl = photoUrl(supabase, latestByStatus.diproses?.photo_path);
+  const diprosesPhotoUrl = photoUrl(latestByStatus.diproses?.photo_path);
   const selesaiNote = latestByStatus.selesai?.note ?? '';
-  const selesaiPhotoUrl = photoUrl(supabase, latestByStatus.selesai?.photo_path);
+  const selesaiPhotoUrl = photoUrl(latestByStatus.selesai?.photo_path);
 
   const lateDays = overdueDays(report);
-  const photo = photoUrl(supabase, report.photo_path);
+  const photo = photoUrl(report.photo_path);
   const segments = Object.entries(STATUS_LABELS).map(([value, label]) => `
     <label class="seg">
       <input type="radio" name="status" value="${value}"${value === activeStatus ? ' checked' : ''}>
@@ -301,13 +282,12 @@ export async function laporanStatus({ id }, query) {
         if (status === 'menunggu') {
           btn.disabled = true; btn.textContent = 'Menyimpan…';
           try {
-            const { error: rpcErr } = await supabase.rpc('update_report_status', {
-              p_report_id: report.id,
-              p_status: 'menunggu',
-              p_note: TEMPLATE_MENUNGGU,
-              p_photo_path: null,
-            });
-            if (rpcErr) throw rpcErr;
+            await api.post('reports.php', {
+              report_id: report.id,
+              status: 'menunggu',
+              note: TEMPLATE_MENUNGGU,
+              photo_path: null,
+            }, { action: 'update_status' });
             setFlash('Status laporan berhasil diperbarui.');
             location.hash = '#/laporan';
           } catch (err) {
@@ -349,24 +329,20 @@ export async function laporanStatus({ id }, query) {
         let uploadedPath = null;
         try {
           if (st.file) {
-            uploadedPath = `uploads/${crypto.randomUUID()}.webp`;
-            const up = await supabase.storage.from('report-photos').upload(uploadedPath, st.file, { contentType: 'image/webp' });
-            if (up.error) throw up.error;
+            uploadedPath = await api.uploadPhoto(st.file);
           }
           const finalPhotoPath = uploadedPath ?? st.existingPath ?? null;
-          const { error: rpcErr } = await supabase.rpc('update_report_status', {
-            p_report_id: report.id,
-            p_status: status,
-            p_note: note,
-            p_photo_path: finalPhotoPath,
-          });
-          if (rpcErr) throw rpcErr;
+          await api.post('reports.php', {
+            report_id: report.id,
+            status,
+            note,
+            photo_path: finalPhotoPath,
+          }, { action: 'update_status' });
           setFlash('Status laporan berhasil diperbarui.');
           location.hash = '#/laporan';
         } catch (err) {
           console.error(err);
-          // Best-effort cleanup: hapus foto bukti yang baru diunggah jika RPC update_report_status gagal (diizinkan untuk pengurus).
-          if (uploadedPath) supabase.storage.from('report-photos').remove([uploadedPath]);
+          if (uploadedPath) api.deletePhoto(uploadedPath);
           alertBox.innerHTML = '<div class="notice error mt-16">Perubahan gagal disimpan. Silakan coba lagi.</div>';
           btn.disabled = false; btn.textContent = 'Simpan Perubahan';
         }

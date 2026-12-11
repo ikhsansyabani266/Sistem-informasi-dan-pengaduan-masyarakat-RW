@@ -1,99 +1,110 @@
 # RW Peduli — Sistem Pengaduan Lingkungan & Informasi Warga RW
 
-Aplikasi web responsif (*mobile-first*) untuk pelaporan masalah lingkungan warga, papan informasi resmi RW, dan direktori layanan darurat warga, yang dibangun dengan **HTML5, CSS3 eksternal, JavaScript ES Module (tanpa build step)**, dan **Supabase (PostgreSQL + Auth + Storage WebP + Row Level Security)**.
+Aplikasi web responsif (*mobile-first*) untuk pelaporan masalah lingkungan warga, papan informasi resmi RW, dan direktori layanan darurat warga.  
+Dibangun dengan **HTML5 + CSS3 eksternal + JavaScript ES Module (tanpa build)**, **PHP 8 + PDO**, dan **MySQL / MariaDB (XAMPP)**.
 
-## 1. Fitur Utama
+---
 
-### Aplikasi Warga (`user/`) — Publik, tanpa login
-- **Beranda (`#/`)**: Ringkasan statistik laporan real-time, tombol cepat *Buat Pengaduan*, seksi **Informasi Penting** (pengumuman aktif yang disematkan/`is_pinned`), FAB `+ Lapor`, dan tautan *Portal Pengurus RW* di footer.
-- **Daftar & Pencarian Pengaduan (`#/pengaduan`)**: Pencarian kata kunci, filter chip status (*Semua, Menunggu, Diproses, Selesai*), bottom sheet *Filter Kategori* dan *Filter Tanggal Kejadian*, serta paginasi.
-- **Form Pengaduan Baru (`#/pengaduan/baru`)**: Validasi per-field, pilihan RT 01–06, kompresi & konversi foto otomatis di sisi klien menjadi **WebP ≤ 2 MB**, serta halaman sukses dengan kode unik `#LP-YYYY-XXXX`.
-- **Detail & Linimasa Pengaduan (`#/pengaduan/:code`)**: Detail laporan warga, lampiran foto, dan **Riwayat Tindak Lanjut 3 tahap** (*Menunggu* → *Diproses* + catatan & foto pengerjaan → *Selesai* + catatan & foto penyelesaian).
-- **Papan Informasi Warga (`#/informasi` & `#/informasi/:id`)**: Seluruh pengumuman aktif RW dengan pencarian, filter kategori, filter tanggal pelaksanaan, dan banner foto.
-- **Direktori Kontak Darurat (`#/kontak`)**: Daftar nomor penting (Pemadam Kebakaran, Ambulans, IGD RS/Puskesmas, PPSU, Polsek, PLN) dengan tombol langsung **Telepon (`tel:`)** dan **WhatsApp (`https://wa.me/`)**.
+## 1. Kebutuhan Sistem
 
-### Aplikasi Pengurus RW (`admin/`) — Wajib login
-- **Autentikasi Pengurus (`#/login`)**: Login Supabase Auth (`username` dipetakan ke `<username>@rwpeduli.local`), verifikasi tabel `public.admins`, dan pembatasan percobaan gagal.
-- **Dashboard Pengurus (`#/`)**: Peringatan prioritas laporan `menunggu` yang terlewat **> 2 hari sejak `created_at`**, kartu statistik, grafik batang laporan per Kategori & per RT, daftar laporan menunggu terbaru, dan ringkasan kontak darurat.
-- **Kelola Laporan & Perbarui Status (`#/laporan` & `#/laporan/:id`)**: Filter lengkap dan pembaruan status atomik melalui RPC `update_report_status` dengan panel input terpisah untuk *Menunggu* (template baku), *Diproses* (catatan wajib + foto bukti WebP), dan *Selesai* (catatan wajib + foto bukti WebP).
-- **Kelola Informasi (`#/informasi`, `#/informasi/baru`, `#/informasi/:id/edit`)**: CRUD pengumuman RW, fitur **Pin ke Beranda Warga**, upload foto banner WebP, dan penanda pengumuman kedaluwarsa.
-- **Kelola Kontak Darurat (`#/kontak`)**: CRUD nomor kontak darurat beserta normalisasi otomatis nomor WhatsApp seluler.
+- **XAMPP** (Apache HTTP Server + MySQL / MariaDB 10.4+ atau MySQL 8.0+)
+- **PHP 8.1+** dengan ekstensi berikut aktif di `php.ini`:
+  - `pdo_mysql`
+  - `mbstring`
+  - `fileinfo`
+- Browser modern (mendukung ES Modules & konversi Canvas WebP)
 
-## 2. Struktur Folder
+---
 
-Folder antara **Warga (`user/`)** dan **Pengurus RW (`admin/`)** dipisahkan secara mandiri, dengan kode bersama di **`shared/`**:
+## 2. Struktur Folder Utama
 
 ```text
-Sistem informasi dan pengaduan masyarakat/
-├── user/                      ← Aplikasi Warga (Publik, tanpa login)
-│   ├── index.html             ← Entry point Warga
-│   ├── css/user.css           ← CSS eksternal khusus Warga
-│   └── js/
-│       ├── app.js             ← Router Warga
-│       ├── nav.js             ← Bottom Nav (Beranda · Pengaduan · Informasi · Darurat)
-│       └── pages/
-│           ├── warga.js       ← Beranda (Informasi Penting), Pengaduan, Papan Informasi, Kontak Darurat
-│           └── form.js        ← Form Pengaduan + Konversi Foto WebP + Halaman Sukses
-├── admin/                     ← Aplikasi Pengurus RW (Wajib login)
-│   ├── index.html             ← Entry point Pengurus RW
-│   ├── css/admin.css          ← CSS eksternal khusus Pengurus
-│   └── js/
-│       ├── app.js             ← Router & Auth Guard Pengurus
-│       ├── auth.js            ← Autentikasi Supabase Auth + Rate Limit
-│       ├── nav.js             ← Bottom Nav & Kartu Laporan Prioritas Admin
-│       ├── components.js      ← Kartu Pengumuman Admin & Bottom Sheet Konfirmasi Hapus
-│       └── pages/
-│           ├── login.js       ← Halaman Login Pengurus RW
-│           ├── dashboard.js   ← Dashboard Statistik, Peringatan >2 Hari, Grafik Kategori & RT
-│           ├── reports.js     ← Kelola Laporan & Perbarui Status (Menunggu/Diproses/Selesai + Foto Bukti)
-│           ├── announcements.js ← Kelola Informasi (Pin ke Beranda, Upload Foto WebP, Tambah/Edit/Hapus)
-│           └── contacts.js    ← Kelola Direktori Kontak Darurat RW
-├── shared/                    ← Modul & Gaya Bersama
-│   ├── css/base.css           ← Design tokens (UI-SPEC) & komponen dasar
-│   └── js/                    ← config.js, supabase.js, helpers.js, icons.js, image.js, components.js, router.js, app-core.js
-├── database/                  ← Skema & Migrasi SQL Supabase
-│   ├── schema.sql             ← Definisi tabel, enum, trigger, fungsi RPC, RLS (zona waktu WIB), & Storage bucket
-│   ├── seed.sql               ← Data awal (RT 01–06, laporan contoh, pengumuman, kontak darurat)
-│   ├── create_admin.sql       ← Skrip pembuatan akun Pengurus RW (isi placeholder sebelum dijalankan)
-│   └── migrations/
-│       └── 002_hardening.sql  ← Migrasi hardening zona waktu Asia/Jakarta & penguncian status khusus RPC
-├── docs/                      ← Dokumentasi teknis (PROJECT-STATE, ARCHITECTURE, DATABASE, ROUTES, UI-SPEC)
-├── index.html                 ← Pengalih otomatis ke user/index.html
-├── .gitignore                 ← Daftar file yang diabaikan Git
-├── PROJECT-GUARDRAILS.md      ← Kontrak teknis penjaga alur & sinkronisasi data Warga ↔ Admin
-├── AGENTS.md                  ← Aturan kerja untuk agen AI
-└── PRD.md                     ← Spesifikasi kebutuhan produk
+rw-peduli/
+├── api/                 ← Endpoint REST PHP 8 (PDO, session auth, upload WebP)
+├── user/                ← SPA Warga (publik, tanpa login)
+├── admin/               ← SPA Pengurus RW (wajib login session)
+├── shared/              ← CSS token & modul JS bersama
+├── uploads/             ← Penyimpanan foto WebP lokal (dilindungi .htaccess)
+├── database/            ← Skema MySQL, seed, reset, validasi, ERD, & tools CLI
+│   ├── mysql_schema.sql
+│   ├── mysql_seed.sql
+│   ├── reset.sql
+│   ├── ERD.md
+│   ├── phpmyadmin/designer_layout.sql
+│   ├── validation/validate.sql
+│   └── tools/make_admin.php
+├── backup/              ← Folder penyimpanan hasil mysqldump
+├── .env.example         ← Contoh konfigurasi lingkungan database
+├── .htaccess            ← Proteksi akses HTTP ke .env & .sql
+└── index.html           ← Pengalih otomatis ke user/index.html
 ```
 
-## 3. Persiapan Database Supabase (Jika Menyiapkan Proyek Baru)
+---
 
-1. Buka **SQL Editor** di dashboard Supabase, lalu jalankan berurutan:
-   - `database/schema.sql` (membuat tabel, enum, fungsi RPC, kebijakan RLS, dan bucket Storage `report-photos`).
-   - `database/seed.sql` *(opsional)* untuk mengisi data awal RT 01–06, contoh laporan, pengumuman, dan kontak darurat.
-2. Buat akun Pengurus RW:
-   - Buka `database/create_admin.sql`, ganti placeholder `<GANTI_USERNAME>`, `<GANTI_PASSWORD>`, dan `<GANTI_NAMA>` dengan kredensial pengurus Anda, lalu jalankan di Supabase SQL Editor.
-3. Sesuaikan `SUPABASE_URL` dan `SUPABASE_ANON_KEY` (hanya *anon/publishable key*, **jangan pernah** menaruh `service_role` key) di `shared/js/config.js`.
+## 3. Langkah Setup dari Nol (XAMPP)
 
-## 4. Cara Menjalankan di Lokal
+1. **Siapkan Folder Proyek**
+   Letakkan folder proyek di dalam `htdocs` XAMPP (misalnya `htdocs/rw-peduli`), lalu jalankan **Apache** dan **MySQL** dari XAMPP Control Panel.
 
-Jalankan server HTTP statis dari folder proyek (atau gunakan ekstensi **Live Server** di VS Code):
+2. **Konfigurasi `.env`**
+   Salin `.env.example` menjadi `.env`, lalu sesuaikan nilai `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, dan `DB_PASS` sesuai instalasi MySQL/XAMPP Anda (misalnya port `3306` atau `3307`).
+
+3. **Impor Database**
+   Buka **phpMyAdmin** (`http://localhost/phpmyadmin/`) atau terminal MySQL, lalu jalankan secara berurutan:
+   1. `database/mysql_schema.sql` — membuat database `rw_peduli` dan seluruh tabel (*aman dijalankan ulang karena tidak berisi `DROP TABLE`*).
+   2. `database/mysql_seed.sql` *(opsional)* — mengisi data awal RT 01–06, contoh laporan, pengumuman, kontak darurat, serta 1 akun pengurus bawaan.
+   3. `database/phpmyadmin/designer_layout.sql` *(opsional)* — mengatur tata letak rapi `"Schema Utama"` pada tab **Designer** phpMyAdmin.
+
+4. **Akses Aplikasi**
+   - **Aplikasi Warga**: `http://localhost/rw-peduli/`
+   - **Portal Pengurus RW (Admin)**: `http://localhost/rw-peduli/admin/`
+
+## 3a. Checklist Hosting Produksi
+
+1. Gunakan **PHP 8.1 atau lebih baru** dan aktifkan `pdo_mysql`, `mbstring`, `fileinfo`, serta `session`.
+2. Buat database produksi baru dengan karakter set `utf8mb4`, lalu impor `database/mysql_schema.sql`. Impor `mysql_seed.sql` hanya jika benar-benar membutuhkan data contoh.
+3. Buat user database khusus dengan hak minimum ke database `rw_peduli`; jangan menggunakan akun root.
+4. Salin `.env.example` menjadi `.env`, isi kredensial database produksi, dan jangan mengunggah `.env.example` yang sudah berisi rahasia.
+5. Pastikan folder `uploads/` dapat ditulis oleh PHP (umumnya permission 755 atau sesuai user web server), tetapi folder `database/` dan file `.sql` tidak dapat diakses publik.
+6. Aktifkan HTTPS. Session admin otomatis memakai cookie `Secure` saat request datang melalui HTTPS.
+7. Jalankan `php database/tools/make_admin.php` melalui terminal/server control panel untuk membuat akun admin baru. Jangan memakai akun seed `admin/admin123` di produksi; hapus akun tersebut setelah akun baru berhasil dibuat.
+8. Uji seluruh alur: tambah informasi dengan foto, edit/hapus informasi, kirim laporan dengan foto, update Diproses/Selesai dengan foto bukti, login/logout, pencarian, filter, dan halaman detail.
+9. Atur `upload_max_filesize` dan `post_max_size` PHP minimal 3M agar upload WebP maksimal 2 MB dapat diproses dengan aman.
+10. Jadwalkan backup database dan folder `uploads/`. Jangan menyimpan backup di folder yang dapat diakses web.
+
+> Catatan: aplikasi menggunakan path relatif dan dapat dipasang di root domain maupun subfolder seperti `/rw-peduli/`. Jika reverse proxy atau konfigurasi hosting mengubah path URL, uji halaman warga dan admin secara menyeluruh.
+
+---
+
+## 4. Membuat / Mengubah Akun Pengurus RW (`make_admin.php`)
+
+> **PERINGATAN KEAMANAN:** Jika Anda mengimpor `database/mysql_seed.sql`, tersedia akun bawaan `admin` dengan password `admin123`. **Wajib segera ganti password atau buat akun baru** sebelum aplikasi digunakan secara nyata.
+
+Jalankan skrip CLI berikut dari root folder proyek (hanya dapat dijalankan melalui terminal/CLI):
 
 ```powershell
-python -m http.server 8000
-# atau
-npx serve .
+php database/tools/make_admin.php
 ```
 
-- **Aplikasi Warga**: `http://localhost:8000/user/index.html` (atau langsung `http://localhost:8000/`)
-- **Aplikasi Pengurus RW**: `http://localhost:8000/admin/index.html`
-  - Buat akun pengurus lewat `database/create_admin.sql` dengan password sendiri.
+Ikuti prompt untuk mengisi `username`, `nama lengkap`, dan `password` (input tersembunyi). Jika `username` sudah ada, skrip akan memperbarui nama lengkap dan hash password-nya secara aman (`password_hash` `PASSWORD_DEFAULT`).
 
-## 5. Dokumentasi Terkait
+---
 
-- [PRD.md](./PRD.md) — Spesifikasi kebutuhan produk & aturan bisnis
-- [PROJECT-GUARDRAILS.md](./PROJECT-GUARDRAILS.md) — Kontrak teknis penjaga alur & integritas database
-- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) — Arsitektur aplikasi & keamanan
-- [docs/DATABASE.md](./docs/DATABASE.md) — ERD, skema tabel, fungsi RPC, & kebijakan RLS
-- [docs/ROUTES.md](./docs/ROUTES.md) — Daftar rute hash Warga & Admin beserta aturan validasi & pesan
-- [docs/UI-SPEC.md](./docs/UI-SPEC.md) — Spesifikasi design tokens & komponen antarmuka
-- [docs/PROJECT-STATE.md](./docs/PROJECT-STATE.md) — Status proyek & catatan perubahan
+## 5. Backup, Restore, Validasi, & Reset
+
+### Backup Database
+```powershell
+mysqldump -h 127.0.0.1 -P 3306 -u root --routines --triggers --single-transaction rw_peduli > backup/rw_peduli-backup.sql
+```
+*(Sesuaikan `-P` dengan port MySQL XAMPP Anda.)*
+
+### Restore dari Backup
+```powershell
+Get-Content backup\rw_peduli-backup.sql -Raw | mysql -h 127.0.0.1 -P 3306 -u root rw_peduli
+```
+
+### Validasi Integritas Data
+Jalankan `database/validation/validate.sql` di phpMyAdmin (tab **SQL**) atau MySQL CLI untuk memeriksa jumlah baris, *orphan record*, duplikat, tanggal/nilai tidak valid, encoding `utf8mb4`, dan konsistensi status laporan.
+
+### Reset Total Database (Hati-Hati)
+Jika perlu menghapus seluruh tabel dan memulai ulang dari nol, jalankan `database/reset.sql` (**akan menghapus semua data**), lalu impor ulang `database/mysql_schema.sql` dan `database/mysql_seed.sql`.

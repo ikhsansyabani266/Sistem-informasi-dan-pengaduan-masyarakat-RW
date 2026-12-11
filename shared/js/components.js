@@ -1,5 +1,4 @@
 import { icon } from './icons.js';
-import { supabase } from './supabase.js';
 import {
   esc, buildHash, formatDate, formatDateTime, photoUrl, overdueDays, TEMPLATE_MENUNGGU,
   STATUS_LABELS, REPORT_CATEGORY_LABELS, ANNOUNCEMENT_CATEGORY_LABELS,
@@ -13,7 +12,7 @@ const CATEGORY_ART = {
 };
 
 export function announcementBanner(item, { hero = false } = {}) {
-  const photo = photoUrl(supabase, item.photo_path);
+  const photo = photoUrl(item.photo_path);
   const cat = esc(item.category || 'umum');
   const artFn = CATEGORY_ART[item.category] ?? CATEGORY_ART.umum;
   if (hero) {
@@ -42,8 +41,12 @@ export const badgeOverdue = (days) =>
 export function reportCard(report, { href, showDetails = false } = {}) {
   const loc = report.location_detail ? ` (${esc(report.location_detail)})` : '';
   const lateDays = showDetails ? overdueDays(report) : 0;
+  const photo = photoUrl(report.photo_path);
   const photoTag = report.photo_path
     ? `<span class="badge badge-umum badge-icon">${icon.camera(12)} Foto</span>`
+    : '';
+  const photoThumb = photo
+    ? `<div class="card-thumb"><img src="${esc(photo)}" alt="Ilustrasi lingkungan: ${esc(report.title)}" loading="lazy"></div>`
     : '';
   const extra = showDetails && (report.reporter_name || report.description)
     ? `<p class="card-excerpt mb-8">${esc(report.description ?? '')}</p>
@@ -55,6 +58,7 @@ export function reportCard(report, { href, showDetails = false } = {}) {
         <span class="badge-group">${badgeStatus(report.status)}${badgeOverdue(lateDays)}${photoTag}</span>
         <span class="meta-small">#${esc(report.code)} • ${esc(REPORT_CATEGORY_LABELS[report.category] ?? '')}</span>
       </div>
+      ${photoThumb}
       <h3 class="card-title">${esc(report.title)}</h3>
       ${extra}
       <div class="card-meta">
@@ -176,7 +180,7 @@ export function timeline(updates) {
     const note = stage.status === 'menunggu'
       ? TEMPLATE_MENUNGGU
       : (latest ? (latest.note || '') : stage.pendingNote);
-    const photo = latest && stage.status !== 'menunggu' ? photoUrl(supabase, latest.photo_path) : null;
+    const photo = latest && stage.status !== 'menunggu' ? photoUrl(latest.photo_path) : null;
     const photoHtml = photo
       ? `<a class="tl-photo-link" href="${esc(photo)}" target="_blank" rel="noopener">
            <img class="tl-photo" src="${esc(photo)}" alt="Foto bukti tahap ${esc(STATUS_LABELS[stage.status])}" loading="lazy">

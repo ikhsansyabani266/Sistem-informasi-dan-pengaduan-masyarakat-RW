@@ -1,11 +1,11 @@
-import { supabase } from '../../../shared/js/supabase.js';
+import { api } from '../../../shared/js/api.js';
 import {
-  esc, buildHash, formatDate, formatDateFull, formatDateLong, greeting, todayISO, pickAllowed, sanitizeSearch, photoUrl,
+  esc, buildHash, formatDate, formatDateFull, formatDateLong, greeting, todayISO, sanitizeSearch, photoUrl,
   parseListParams as listParams, PAGE_SIZE, STATUS_LABELS, REPORT_CATEGORY_LABELS, ANNOUNCEMENT_CATEGORY_LABELS,
 } from '../../../shared/js/helpers.js';
 import { icon } from '../../../shared/js/icons.js';
 import {
-  badgeStatus, badgeCategory, badgePinned, reportCard, announcementCard, announcementBanner, emergencyContactCard,
+  badgeStatus, badgePinned, reportCard, announcementCard, announcementBanner, emergencyContactCard,
   searchBar, chips, emptyState, pagination, timeline,
   categorySheet, mountCategorySheet, dateSheet, mountDateSheet,
 } from '../../../shared/js/components.js';
@@ -13,8 +13,6 @@ import {
 const STATUS_OPTIONS = [['', 'Semua'], ...Object.entries(STATUS_LABELS)];
 const REPORT_CATEGORY_OPTIONS = Object.entries(REPORT_CATEGORY_LABELS);
 const ANNOUNCEMENT_CATEGORY_OPTIONS = [['', 'Semua'], ...Object.entries(ANNOUNCEMENT_CATEGORY_LABELS)];
-
-const activeAnnouncements = (q) => q.or(`expires_at.is.null,expires_at.gte.${todayISO()}`);
 
 const notFound = () => ({
   header: { title: 'Halaman tidak ditemukan', back: '#/' },
@@ -29,13 +27,9 @@ const notFound = () => ({
 /* ───────── Warga/01-Beranda (Informasi Penting/Di-pin) ───────── */
 export async function beranda() {
   const [statsRes, annRes] = await Promise.all([
-    supabase.rpc('get_report_stats'),
-    activeAnnouncements(
-      supabase.from('announcements').select('id,title,category,body,event_date,is_pinned,photo_path,created_at').eq('is_pinned', true),
-    ).order('created_at', { ascending: false }).limit(5),
+    api.get('reports.php', { action: 'stats' }),
+    api.get('announcements.php', { is_pinned: 1, limit: 5 }),
   ]);
-  if (statsRes.error) throw statsRes.error;
-  if (annRes.error) throw annRes.error;
   const s = statsRes.data;
 
   return {
@@ -66,21 +60,9 @@ export async function beranda() {
 /* ───────── Warga/02-Daftar-Pengaduan (+02a, 02b, 02c) ───────── */
 export async function pengaduanDaftar(_params, query) {
   const f = listParams(query, { statuses: Object.keys(STATUS_LABELS), categories: Object.keys(REPORT_CATEGORY_LABELS) });
-  const from = (f.page - 1) * PAGE_SIZE;
-
-  let req = supabase.from('reports')
-    .select('code,reporter_name,title,category,location_detail,description,photo_path,status,incident_date,areas(name)', { count: 'exact' })
-    .order('created_at', { ascending: false }).range(from, from + PAGE_SIZE - 1);
-  if (f.status) req = req.eq('status', f.status);
-  if (f.kategori) req = req.eq('category', f.kategori);
-  if (f.tanggal) req = req.eq('incident_date', f.tanggal);
-  if (f.q) req = req.or(`code.ilike.%${f.q}%,reporter_name.ilike.%${f.q}%,title.ilike.%${f.q}%,location_detail.ilike.%${f.q}%,description.ilike.%${f.q}%`);
-
-  const { data, count, error } = await req;
-  // PGRST103: halaman melebihi jumlah data → perlakukan sebagai hasil kosong.
-  if (error && error.code !== 'PGRST103') throw error;
-  const rows = error ? [] : data;
-  const total = error ? 0 : count;
+  const { data: rows, count: total } = await api.get('reports.php', {
+    q: f.q, status: f.status, kategori: f.kategori, tanggal: f.tanggal, page: f.page, limit: PAGE_SIZE,
+  });
 
   const path = '/pengaduan';
   const base = { q: f.q, status: f.status, kategori: f.kategori, tanggal: f.tanggal };
@@ -130,18 +112,10 @@ export async function pengaduanDaftar(_params, query) {
 /* ───────── Warga/04-Detail-Pengaduan (+04a) ───────── */
 export async function pengaduanDetail({ code }) {
   if (!/^LP-\d{4}-\d{4,}$/.test(code)) return notFound();
-  const { data: report, error } = await supabase.from('reports')
-    .select('id,code,reporter_name,category,title,location_detail,incident_date,description,photo_path,status,areas(name)')
-    .eq('code', code).maybeSingle();
-  if (error) throw error;
+  const { report, updates } = await api.get('reports.php', { action: 'detail', code });
   if (!report) return notFound();
 
-  const { data: updates, error: updErr } = await supabase.from('report_updates')
-    .select('status,note,photo_path,created_at').eq('report_id', report.id)
-    .order('created_at', { ascending: true }).order('id', { ascending: true });
-  if (updErr) throw updErr;
-
-  const photo = photoUrl(supabase, report.photo_path);
+  const photo = photoUrl(report.photo_path);
   return {
     header: { title: 'Detail Pengaduan', back: '#/pengaduan' },
     nav: null,
@@ -165,18 +139,9 @@ export async function pengaduanDetail({ code }) {
 /* ───────── Warga/05-Papan-Informasi ───────── */
 export async function informasiDaftar(_params, query) {
   const f = listParams(query, { categories: Object.keys(ANNOUNCEMENT_CATEGORY_LABELS) });
-  const from = (f.page - 1) * PAGE_SIZE;
-
-  let req = activeAnnouncements(supabase.from('announcements').select('id,title,category,body,event_date,is_pinned,photo_path,created_at', { count: 'exact' }))
-    .order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).range(from, from + PAGE_SIZE - 1);
-  if (f.kategori) req = req.eq('category', f.kategori);
-  if (f.tanggal) req = req.eq('event_date', f.tanggal);
-  if (f.q) req = req.or(`title.ilike.%${f.q}%,body.ilike.%${f.q}%`);
-
-  const { data, count, error } = await req;
-  if (error && error.code !== 'PGRST103') throw error;
-  const rows = error ? [] : data;
-  const total = error ? 0 : count;
+  const { data: rows, count: total } = await api.get('announcements.php', {
+    q: f.q, kategori: f.kategori, tanggal: f.tanggal, page: f.page, limit: PAGE_SIZE,
+  });
 
   const path = '/informasi';
   const base = { q: f.q, kategori: f.kategori, tanggal: f.tanggal };
@@ -229,11 +194,8 @@ function renderBody(body) {
 /* ───────── Warga/06-Detail-Pengumuman ───────── */
 export async function informasiDetail({ id }) {
   if (!/^\d+$/.test(id)) return notFound();
-  const { data: item, error } = await activeAnnouncements(
-    supabase.from('announcements').select('id,title,category,body,event_date,expires_at,is_pinned,photo_path,created_at').eq('id', id),
-  ).maybeSingle();
-  if (error) throw error;
-  if (!item) return notFound(); // kedaluwarsa atau tidak ada → 404 (FR-W07)
+  const { data: item } = await api.get('announcements.php', { action: 'detail', id });
+  if (!item) return notFound(); // kedaluwarsa atau tidak ada → 404
 
   return {
     header: { title: 'Detail Pengumuman', back: '#/informasi' },
@@ -257,13 +219,7 @@ export { notFound };
 /* ───────── Warga/07-Kontak-Darurat ───────── */
 export async function kontakDarurat(_params, query) {
   const q = sanitizeSearch(query.get('q'));
-  let req = supabase.from('emergency_contacts')
-    .select('id,name,role,phone,whatsapp')
-    .order('sort_order', { ascending: true }).order('id', { ascending: true });
-  if (q) req = req.or(`name.ilike.%${q}%,role.ilike.%${q}%,phone.ilike.%${q}%`);
-
-  const { data, error } = await req;
-  if (error) throw error;
+  const { data } = await api.get('contacts.php', { q });
 
   const body = data.length
     ? `<div class="contact-list">${data.map(emergencyContactCard).join('')}</div>`

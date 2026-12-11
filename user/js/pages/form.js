@@ -1,4 +1,4 @@
-import { supabase } from '../../../shared/js/supabase.js';
+import { api } from '../../../shared/js/api.js';
 import { esc, todayISO, isValidDateISO, REPORT_CATEGORY_LABELS } from '../../../shared/js/helpers.js';
 import { icon } from '../../../shared/js/icons.js';
 import { field, setFieldError } from '../../../shared/js/components.js';
@@ -7,8 +7,8 @@ import { convertToWebp, formatBytes, photoErrorMessage, MAX_OUTPUT_BYTES } from 
 
 const FIELDS = ['reporter_name', 'area_id', 'category', 'title', 'location_detail', 'incident_date', 'description', 'photo'];
 
-/** Aturan & pesan dari docs/ROUTES.md bagian 3.1. */
-export function validateReport(v, file, today = todayISO()) {
+/** Aturan & pesan validasi form pengaduan. */
+function validateReport(v, file, today = todayISO()) {
   const errors = {};
   const len = (s, min, max) => s.length >= min && s.length <= max;
 
@@ -29,8 +29,7 @@ export function validateReport(v, file, today = todayISO()) {
 
 /* ───────── Warga/03-Form-Pengaduan (+03a) ───────── */
 export async function pengaduanForm() {
-  const { data: areas, error } = await supabase.from('areas').select('id,name').order('id');
-  if (error) throw error;
+  const { data: areas } = await api.get('areas.php');
 
   return {
     header: { title: 'Pengaduan Baru', back: '#/' },
@@ -121,21 +120,18 @@ export async function pengaduanForm() {
         let photoPath = null;
         try {
           if (file) {
-            photoPath = `uploads/${crypto.randomUUID()}.webp`;
-            const up = await supabase.storage.from('report-photos').upload(photoPath, file, { contentType: 'image/webp' });
-            if (up.error) throw up.error;
+            photoPath = await api.uploadPhoto(file);
           }
-          const { data: created, error: insErr } = await supabase.from('reports').insert({
+          const { data: created } = await api.post('reports.php', {
             reporter_name: values.reporter_name, area_id: Number(values.area_id), category: values.category,
             title: values.title, location_detail: values.location_detail, incident_date: values.incident_date,
             description: values.description, photo_path: photoPath,
-          }).select('code').single();
-          if (insErr) throw insErr;
+          });
           location.hash = `#/pengaduan/sukses/${created.code}`; // navigasi baru: refresh tidak mengirim ulang
         } catch (err) {
           console.error(err);
-          // Best-effort cleanup: kebijakan RLS storage hanya mengizinkan pengurus menghapus, sehingga panggilan dari warga (anon) dapat ditolak diam-diam.
-          if (photoPath) supabase.storage.from('report-photos').remove([photoPath]);
+          // Best-effort cleanup: endpoint upload.php?action=delete hanya untuk pengurus, jadi pembersihan oleh warga bersifat best-effort.
+          if (photoPath) api.deletePhoto(photoPath);
           alertBox.innerHTML = '<div class="notice error">Pengaduan gagal dikirim. Periksa koneksi Anda lalu coba lagi.</div>';
           alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
           btn.disabled = false; btn.textContent = 'Kirim Pengaduan';
@@ -148,8 +144,7 @@ export async function pengaduanForm() {
 /* ───────── Warga/03b-Sukses ───────── */
 export async function pengaduanSukses({ code }) {
   if (!/^LP-\d{4}-\d{4,}$/.test(code)) return notFound();
-  const { data, error } = await supabase.from('reports').select('code').eq('code', code).maybeSingle();
-  if (error) throw error;
+  const { report: data } = await api.get('reports.php', { action: 'detail', code });
   if (!data) return notFound();
 
   return {
